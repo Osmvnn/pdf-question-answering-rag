@@ -8,8 +8,8 @@ sys.path.append(str(Path(__file__).resolve().parents[1]))
 
 from src.pdf_loader import extract_pages_from_pdf
 from src.text_splitter import split_pages_into_chunks
-from src.vector_store import build_faiss_index, retrieve_chunks
-from src.answer_generator import generate_answer
+from src.vector_store import EMBEDDING_MODEL, build_faiss_index, retrieve_chunks
+from src.answer_generator import BACKEND, DEFAULT_MODEL, generate_answer
 
 
 st.set_page_config(page_title="PDF Question Answering RAG", layout="wide")
@@ -19,7 +19,7 @@ st.set_page_config(page_title="PDF Question Answering RAG", layout="wide")
 def load_embedding_model():
     from sentence_transformers import SentenceTransformer
 
-    return SentenceTransformer("all-MiniLM-L6-v2")
+    return SentenceTransformer(EMBEDDING_MODEL)
 
 
 @st.cache_resource(show_spinner=False)
@@ -31,7 +31,7 @@ def prepare_document(pdf_bytes, filename):
 
 def main():
     st.title("PDF Question Answering RAG")
-    st.write("Upload a PDF and ask questions. Ollama answers using retrieved passages with citations.")
+    st.write("Upload a PDF and ask questions. The LLM answers using retrieved passages with citations.")
     uploaded_file = st.file_uploader("Upload a PDF file", type=["pdf"])
     if uploaded_file is None:
         return
@@ -55,7 +55,7 @@ def main():
         passages = retrieve_chunks(question, chunks, index, load_embedding_model(), top_k=5)
     st.subheader("Generated answer")
     try:
-        with st.spinner("Asking local Ollama (llama3.2:3b)..."):
+        with st.spinner(f"Asking {BACKEND} ({DEFAULT_MODEL})..."):
             st.write(generate_answer(question, passages))
     except (RuntimeError, ValueError) as exc:
         st.error(str(exc))

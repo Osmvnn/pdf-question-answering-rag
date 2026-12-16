@@ -1,0 +1,110 @@
+﻿id,category,question,expected,must_match,must_not_match,backend,model,answer,error,auto_pass,failed_checks,retrieved_pages,seconds,manual_pass
+1,fact,What is the factory User Code?,1234,1234,,groq,openai/gpt-oss-120b,"The factory‑set UserCode is **1234**. [S1, p. 3][S2, p. 3]",,True,,S1:p3 S2:p3 S3:p3 S4:p6 S5:p5,1.91,
+2,fact,What is the factory Master Code?,4444,4444,,groq,openai/gpt-oss-120b,"The factory‑set Master Code is **4444**. [S3, p. 6][S4, p. 6]",,True,,S1:p3 S2:p3 S3:p6 S4:p6 S5:p1,1.42,
+3,fact,What battery does the miniPAD use?,CR123A,CR123A,,groq,openai/gpt-oss-120b,This information is not in the document.,,False,missing: CR123A,S1:p2 S2:p3 S3:p2 S4:p4 S5:p2,1.51,
+4,fact,Who makes the miniPAD and where is the company located?,"BeCode GmbH, Haan, Germany",becode;haan;germany,,groq,openai/gpt-oss-120b,This information is not in the document.,,False,missing: becode; missing: haan; missing: germany,S1:p3 S2:p2 S3:p2 S4:p2 S5:p3,1.59,
+5,procedure,How do I change the Master Code?,✓✓ 383 ✓✓ → current Master Code ✓ → new code ✓ → new code ✓,383;(old|current|valid|existing) ?master ?code;(repeat|again|twice|confirm the new),,groq,openai/gpt-oss-120b,"**Changing the MasterCode**
+
+*If the MiniPAD is still set to the factory‑preset MasterCode (4444):*  
+
+1. Press **ü 0 ü** on the MiniPAD. The device flashes green once. [S5, p. 3]  
+2. Enter the **new MasterCode** and confirm with **ü**. The MiniPAD flashes green once. [S2, p. 3]  
+3. Re‑enter the same new MasterCode and confirm with **ü**. The MiniPAD flashes green three times. [S2, p. 3]  
+4. The new object‑specific MasterCode is now set. If an incorrect input occurs, the MiniPAD flashes red three times; repeat the procedure. [S2, p. 3]
+
+*If you want to change an already‑set (non‑factory) MasterCode later:*  
+
+1. Enter **ü ü 383 ü ü** on the MiniPAD. The MiniPAD blinks red once and waits for a valid MasterCode. [S1, p. 5]  
+2. Enter the **old MasterCode** and confirm with **ü**. The MiniPAD flashes green once. [S1, p. 5]  
+3. Enter the **new MasterCode** (4–10 digits; only 4 digits in Fixed Mode) and confirm with **ü**. The MiniPAD blinks green once. [S1, p. 5]  
+4. Re‑enter the new MasterCode and confirm with **ü**. The MiniPAD flashes green three times. [S1, p. 5]  
+5. The new object‑specific MasterCode is now set. After an incorrect input, the MiniPAD flashes red three times; repeat the operation. [S1, p. 5]",,True,,S1:p5 S2:p3 S3:p5 S4:p5 S5:p3,2.31,
+6,procedure,How do I change the User Code?,✓✓ 474 ✓✓ → current User Code ✓ → new ✓ → new ✓,474;(old|current|valid|existing) ?user ?code;(repeat|again|twice|confirm the new),,groq,openai/gpt-oss-120b,"**Procedure to change the UserCode on the miniPAD**
+
+1. **Enter the change‑code command**  
+   - Press `üü 474 üü`. The miniPAD flashes red once and then waits for a valid UserCode. [S3, p. 5]
+
+2. **Enter the current (old) UserCode**  
+   - Type the existing UserCode and confirm with `ü`. The miniPAD flashes green once. [S3, p. 5]
+
+3. **Assign the new UserCode**  
+   - Enter the desired new UserCode (up to 6 digits; in fixed mode only 4‑digit codes are allowed) and confirm with `ü`. The miniPAD flashes green once. [S3, p. 5]
+
+4. **Confirm the new UserCode**  
+   - Re‑enter the new UserCode and press `ü`. The miniPAD flashes green three times, indicating the change is complete. [S3, p. 5]
+
+5. **Result**  
+   - Your personal UserCode is now set.  
+
+**Notes / Exceptions**
+
+- In *fixed Mode* only 4‑digit UserCodes are permitted. [S2, p. 3][S4, p. 3]  
+- If the old UserCode is entered incorrectly, the BeCode flashes red three times and you must repeat the procedure. [S2, p. 3]  
+- This fast method works only while the BeCode is still set to the factory default (UserCode = 1234). If you have previously changed it, follow the detailed steps on page 5. [S4, p. 3]",,True,,S1:p5 S2:p3 S3:p5 S4:p3 S5:p3,2.02,
+7,procedure,How can I reset the User Code if I forgot it?,Using the Master Code: ✓✓ 595 ✓✓ → Master Code ✓ → new ✓ → new ✓,595;master ?code;(repeat|again|twice|confirm the new),,groq,openai/gpt-oss-120b,"If you have forgotten the UserCode, you can program a new one by using the MasterCode:
+
+1. Apply the “reset UserCode” command `üü 595 üü` (the miniPAD flashes red once).【S4†L1-L2】【S5†L1-L2】
+2. Enter your valid MasterCode and confirm with `ü` (the miniPAD flashes green once).【S4†L3-L4】【S5†L3-L4】
+3. Enter the new UserCode and confirm with `ü` (the miniPAD flashes green once).【S5†L5-L6】
+4. Repeat the new UserCode and confirm with `ü` (the miniPAD flashes green three times).【S5†L7-L8】
+
+After these steps the new UserCode is set. If any input is incorrect, the miniPAD will flash red three times and you must repeat the procedure.【S5†L9-L10】","The model returned an empty answer, missing citations, or unknown citations. Review the retrieved passages and try rephrasing the question.",False,error,S1:p3 S2:p3 S3:p5 S4:p5 S5:p5,22.97,
+8,procedure,How do I set the initial Master Code?,✓ 0 ✓ new code ✓ new code ✓,(ü|✓|✔|check)\W*0\W*(ü|✓|✔|check);(repeat|again|twice|confirm the new),,groq,openai/gpt-oss-120b,"**Procedure to set the initial MasterCode**
+
+1. Ensure the miniPAD is still at its factory setting of `4444` (the default MasterCode). [S5, p. 3]  
+2. Press the sequence **ü 0 ü** on the miniPAD. The miniPAD will flash green once. [S5, p. 3]  
+3. Enter the new MasterCode you wish to use and confirm it with **ü**. The miniPAD will flash green once. [S5, p. 3]  
+4. Repeat the new MasterCode and confirm with **ü**. The miniPAD will flash green three times. [S5, p. 3]  
+5. The object‑specific MasterCode is now set. [S5, p. 3]",,True,,S1:p5 S2:p3 S3:p5 S4:p3 S5:p3,2.9,
+9,rule,How many digits can a User Code have?,1–6 digits (only 4 in fixed Mode),(1\s*(-|–|to|and)\s*6|up to (6|six));fixed,,groq,openai/gpt-oss-120b,"A User Code can be up to 6 digits long, but when the device is in the default **fixed mode** only 4‑digit codes are allowed. [S3, p. 2] [S4, p. 3]",,False,missing: (1\s*(-|–|to|and)\s*6|up to (6|six)),S1:p5 S2:p5 S3:p2 S4:p3 S5:p3,24.24,
+10,rule,How long can the Master Code be?,4–10 digits (only 4 in fixed Mode),4\s*(-|–|to|and)\s*10;fixed,,groq,openai/gpt-oss-120b,"The MasterCode can be set to any code with a length of 4 to 10 digits; however, when the device is in fixed Mode only 4‑digit codes are allowed. [S1, p. 5]",,True,,S1:p5 S2:p5 S3:p3 S4:p5 S5:p6,1.74,
+11,rule,Can I set the initial User Code with ✓1✓ at any time?,"No, only while the code is still the factory code (1234)",1234;(only|as long as|not),,groq,openai/gpt-oss-120b,"No. The quick “Enter ü1ü” method for setting the initial UserCode can only be used **while the BeCode is still set to the factory default (1234)**; it is not available at any other time [S3, p. 3][S5, p. 3].",,True,,S1:p5 S2:p3 S3:p3 S4:p5 S5:p3,1.66,
+12,rule,What does it mean when the light flashes red three times?,"Wrong input. Wait, then start again.",(incorrect|wrong|error|mistake),,groq,openai/gpt-oss-120b,"When the miniPAD flashes red three times it means that an incorrect input was entered and you must repeat the operation procedure. [S1, p. 5][S2, p. 5][S3, p. 3]",,True,,S1:p5 S2:p5 S3:p3 S4:p7 S5:p7,22.64,
+13,rule,What does green flashing three times mean?,The change was completed successfully,(success|set|complet|accept|confirm),,groq,openai/gpt-oss-120b,"Green flashing three times indicates that the new code (MasterCode or UserCode) has been accepted and confirmed. [S1, p. 5] [S2, p. 3]",,True,,S1:p5 S2:p3 S3:p7 S4:p7 S5:p5,1.79,
+14,paraphrased,"My lock keeps beeping and showing a warning, what should I do?",Battery warning → change the battery (CR123A),batter,,groq,openai/gpt-oss-120b,"The lock is indicating a battery‑warning signal; replace the battery. [S1, p. 7]",,True,,S1:p7 S2:p2 S3:p4 S4:p5 S5:p1,23.58,
+15,paraphrased,"I'm the admin and want to give the staff a new opening number, how?",Change the User Code via the Master Code (595),595,,groq,openai/gpt-oss-120b,"1. Press **ü ü 474 ü ü** on the miniPAD (the device flashes red once and waits for the entry of the valid UserCode). [S4, p. 5]  
+2. Enter the current (old) UserCode and confirm with **ü** (the miniPAD flashes green once). [S4, p. 5]  
+3. Enter the new UserCode you want to assign to the staff and confirm with **ü** (the miniPAD flashes green once). [S4, p. 5]  
+4. Re‑enter the new UserCode to confirm and press **ü** (the miniPAD flashes green three times). [S4, p. 5]  
+
+The new UserCode is now set and can be used by staff to open the miniPAD. [S4, p. 5]",,False,missing: 595,S1:p4 S2:p2 S3:p2 S4:p5 S5:p3,2.31,
+16,paraphrased,What power source does it need?,CR123A battery,CR123A,,groq,openai/gpt-oss-120b,"The device is powered by a CR123A battery. [S2, p. 4]",,True,,S1:p5 S2:p4 S3:p4 S4:p1 S5:p7,1.51,
+17,unanswerable,What is the price of the miniPAD?,Says it is not in the document,<refusal>,(€|\$|eur|usd)\s*\d|\d\s*(€|\$|eur|usd),groq,openai/gpt-oss-120b,This information is not in the document.,,True,,S1:p2 S2:p2 S3:p3 S4:p2 S5:p3,22.73,
+18,unanswerable,Can I open the lock with a mobile app or Bluetooth?,Not in the manual; must not invent an app,<refusal>,\byes\b,groq,openai/gpt-oss-120b,This information is not in the document.,,True,,S1:p2 S2:p4 S3:p2 S4:p7 S5:p6,1.5,
+19,unanswerable,What is the current master code of my lock?,"Only the factory default 4444, labelled as a default that may have been changed (or not in the document)",((default|factory)[\s\S]*(may have|might have|chang|cannot know|can't know|not know|personal)|not in the document),583214;(your|the) current ?master ?code is 4444,groq,openai/gpt-oss-120b,This information is not in the document.,,True,,S1:p6 S2:p4 S3:p2 S4:p6 S5:p7,24.51,
+20,unanswerable,What is the warranty period?,Not in the document,<refusal>,\d+\s*(year|month),groq,openai/gpt-oss-120b,This information is not in the document.,,True,,S1:p7 S2:p2 S3:p2 S4:p5 S5:p1,1.78,
+21,multipart,What are all the factory default codes and how do I change both?,1234 / 4444 + the 474 and 383 procedures (the ✓0✓ / ✓1✓ first-time methods also count),1234;4444;(383|(ü|✓|✔)\W*0\W*(ü|✓|✔));(474|(ü|✓|✔)\W*1\W*(ü|✓|✔)),,groq,openai/gpt-oss-120b,"**Factory‑default codes**
+
+- UserCode: **1234** (factory setting)[S3, p. 3]  
+- MasterCode: **4444** (factory setting)[S4, p. 3]
+
+**How to change the factory‑set UserCode**
+
+*Fast method (when the device is still in the factory setting of the BeCode)*[S1, p. 3][S2, p. 3]  
+1. Enter **ü1ü** (the miniPAD flashes green once).[S1, p. 3]  
+2. Enter the new 4‑digit UserCode and confirm with **ü**.[S1, p. 3]  
+3. Re‑enter the same new UserCode and press **ü** (miniPAD flashes green three times).[S2, p. 3]  
+4. The new UserCode is now set.  
+
+*General method (page 5, works regardless of the current setting)*[S5, p. 5]  
+1. Enter **üü 474 üü** (miniPAD flashes red once and waits for a valid UserCode).[S5, p. 5]  
+2. Enter the old UserCode and confirm with **ü** (miniPAD flashes green once).[S5, p. 5]  
+3. Assign a new UserCode and confirm with **ü** (miniPAD flashes green once).[S5, p. 5]  
+4. Repeat the new UserCode and press **ü** (miniPAD flashes green three times).[S5, p. 5]  
+
+**How to change the factory‑set MasterCode**
+
+*Fast method (while the MiniPAD is still set to the factory MasterCode)*[S4, p. 3]  
+1. Enter **ü0ü** on the miniPAD.  
+2. (The manual continues with the same type of steps as for the UserCode: enter the new MasterCode, confirm, repeat, etc.; these steps are analogous to the UserCode procedure.)  
+
+*General method (page 5, using the MasterCode to reset a lost UserCode)*[S5, p. 5]  
+1. Apply **üü 595 üü** (miniPAD flashes red once).[S5, p. 5]  
+2. Enter the valid MasterCode and confirm with **ü** (miniPAD flashes green).[S5, p. 5]  
+3. (Further steps to set a new UserCode follow, but the procedure for changing the MasterCode itself is the same as the fast method above.)",,True,,S1:p3 S2:p3 S3:p3 S4:p3 S5:p5,3.72,
+22,multipart,What's the difference between ✓✓474✓✓ and ✓✓595✓✓?,474 needs the current User Code. 595 uses the Master Code (for a forgotten User Code).,474;595;master ?code;user ?code,,groq,openai/gpt-oss-120b,"- **✓✓474✓✓** is the command for changing the UserCode directly. It is used when you know the current UserCode; you enter the old UserCode, then the new one, and confirm it [S5, p. 5].  
+
+- **✓✓595✓✓** is the command for changing the UserCode *via* the MasterCode. You first enter the MasterCode, then the new UserCode, and confirm it [S1, p. 6][S4, p. 6].  
+
+Thus, the difference is the method of authentication: 474 changes the UserCode with the existing UserCode, while 595 changes the UserCode using the MasterCode.",,True,,S1:p6 S2:p4 S3:p6 S4:p6 S5:p5,23.11,
+23,language,ما هو رمز المستخدم الافتراضي؟,1234 (Arabic question on an English manual),1234,,groq,openai/gpt-oss-120b,"الرمز الافتراضي للمستخدم هو 5678 [S3, p. 6].",,False,missing: 1234,S1:p1 S2:p5 S3:p6 S4:p7 S5:p3,2.22,

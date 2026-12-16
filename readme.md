@@ -49,10 +49,10 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Start Ollama and make sure `llama3.2:3b` is installed. If necessary:
+Answers come from the Groq API (default model `openai/gpt-oss-120b`). Set your key in the same terminal before starting the app. Never commit the key:
 
 ```powershell
-ollama pull llama3.2:3b
+$env:GROQ_API_KEY = "your-key-here"
 ```
 
 Then launch the app and upload a text-based PDF:
@@ -63,7 +63,7 @@ Then launch the app and upload a text-based PDF:
 
 The first embedding-model load may need internet access to download its files. Scanned PDFs need OCR, which is not implemented.
 
-The app uses `requests` to call Ollama; it does not need the `ollama` Python package. The separate `test_ollama.py` uses that package and requires it in whichever Python environment runs that test. Its supplied-context connection check remains separate from PDF retrieval tests.
+The app uses `requests` to call Groq; it does not need the `groq` or `ollama` Python packages. The separate `test_ollama.py` uses that package and requires it in whichever Python environment runs that test. Its supplied-context connection check remains separate from PDF retrieval tests.
 
 ## Test step by step
 
