@@ -1,0 +1,15 @@
+name: tests
+
+on: [push, pull_request]
+
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      # The offline tests need no embedding model or LLM, so skip the heavy torch install.
+      - run: pip install numpy==2.5.2 faiss-cpu==1.15.0 pypdf==6.16.2 requests==2.34.2
+      - run: python -B -m unittest discover -s tests -v
