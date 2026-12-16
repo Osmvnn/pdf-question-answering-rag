@@ -1,5 +1,10 @@
+import re
+
 import numpy as np
 import faiss
+
+# Multilingual: retrieves for non-English questions (e.g. Arabic) over English/German manuals.
+EMBEDDING_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
 
 
 def build_faiss_index(chunks, embedding_model):
@@ -17,21 +22,17 @@ def build_faiss_index(chunks, embedding_model):
     return index
 
 
+# Words too common to signal relevance; everything else must match as a whole word.
+STOPWORDS = {"a", "an", "and", "are", "can", "do", "does", "for", "how", "i", "in", "is", "it",
+             "my", "of", "on", "or", "the", "to", "what", "when", "where", "which", "who", "with"}
+
+
 def keyword_boost(question, retrieved_chunks):
-    question_words = set(question.lower().replace("?", "").split())
-
+    question_words = set(re.findall(r"\w+", question.lower())) - STOPWORDS
     for item in retrieved_chunks:
-        chunk_text = item["chunk"].lower()
-        matches = sum(1 for word in question_words if word in chunk_text)
+        matches = len(question_words & set(re.findall(r"\w+", item["chunk"].lower())))
         item["score"] = item["score"] + (matches * 0.03)
-
-    retrieved_chunks = sorted(
-        retrieved_chunks,
-        key=lambda x: x["score"],
-        reverse=True
-    )
-
-    return retrieved_chunks
+    return sorted(retrieved_chunks, key=lambda x: x["score"], reverse=True)
 
 
 def retrieve_chunks(question, chunks, index, embedding_model, top_k=5):

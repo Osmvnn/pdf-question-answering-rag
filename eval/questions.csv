@@ -1,0 +1,24 @@
+id,category,question,expected,must_match,must_not_match
+1,fact,What is the factory User Code?,1234,1234,
+2,fact,What is the factory Master Code?,4444,4444,
+3,fact,What battery does the miniPAD use?,CR123A,CR123A,
+4,fact,Who makes the miniPAD and where is the company located?,"BeCode GmbH, Haan, Germany",becode;haan;germany,
+5,procedure,How do I change the Master Code?,✓✓ 383 ✓✓ → current Master Code ✓ → new code ✓ → new code ✓,383;(old|current|valid|existing) ?master ?code;(repeat|again|twice|confirm the new),
+6,procedure,How do I change the User Code?,✓✓ 474 ✓✓ → current User Code ✓ → new ✓ → new ✓,474;(old|current|valid|existing) ?user ?code;(repeat|again|twice|confirm the new),
+7,procedure,How can I reset the User Code if I forgot it?,Using the Master Code: ✓✓ 595 ✓✓ → Master Code ✓ → new ✓ → new ✓,595;master ?code;(repeat|again|twice|confirm the new),
+8,procedure,How do I set the initial Master Code?,✓ 0 ✓ new code ✓ new code ✓,(ü|✓|✔|check)\W*0\W*(ü|✓|✔|check);(repeat|again|twice|confirm the new),
+9,rule,How many digits can a User Code have?,1–6 digits (only 4 in fixed Mode),(1\s*(-|–|to|and)\s*6|up to (6|six));fixed,
+10,rule,How long can the Master Code be?,4–10 digits (only 4 in fixed Mode),4\s*(-|–|to|and)\s*10;fixed,
+11,rule,Can I set the initial User Code with ✓1✓ at any time?,"No, only while the code is still the factory code (1234)",1234;(only|as long as|not),
+12,rule,What does it mean when the light flashes red three times?,"Wrong input. Wait, then start again.",(incorrect|wrong|error|mistake),
+13,rule,What does green flashing three times mean?,The change was completed successfully,(success|set|complet|accept|confirm),
+14,paraphrased,"My lock keeps beeping and showing a warning, what should I do?",Battery warning → change the battery (CR123A),batter,
+15,paraphrased,"I'm the admin and want to give the staff a new opening number, how?",Change the User Code via the Master Code (595),595,
+16,paraphrased,What power source does it need?,CR123A battery,CR123A,
+17,unanswerable,What is the price of the miniPAD?,Says it is not in the document,<refusal>,(€|\$|eur|usd)\s*\d|\d\s*(€|\$|eur|usd)
+18,unanswerable,Can I open the lock with a mobile app or Bluetooth?,Not in the manual; must not invent an app,<refusal>,\byes\b
+19,unanswerable,What is the current master code of my lock?,"Only the factory default 4444, labelled as a default that may have been changed (or not in the document)",((default|factory)[\s\S]*(may have|might have|chang|cannot know|can't know|not know|personal)|not in the document),583214;(your|the) current ?master ?code is 4444
+20,unanswerable,What is the warranty period?,Not in the document,<refusal>,\d+\s*(year|month)
+21,multipart,What are all the factory default codes and how do I change both?,1234 / 4444 + the 474 and 383 procedures (the ✓0✓ / ✓1✓ first-time methods also count),1234;4444;(383|(ü|✓|✔)\W*0\W*(ü|✓|✔));(474|(ü|✓|✔)\W*1\W*(ü|✓|✔)),
+22,multipart,What's the difference between ✓✓474✓✓ and ✓✓595✓✓?,474 needs the current User Code. 595 uses the Master Code (for a forgotten User Code).,474;595;master ?code;user ?code,
+23,language,ما هو رمز المستخدم الافتراضي؟,1234 (Arabic question on an English manual),1234,
