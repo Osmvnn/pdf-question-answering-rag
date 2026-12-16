@@ -1,5 +1,6 @@
 import os
 import re
+import time
 from pathlib import Path
 
 import requests
@@ -24,6 +25,9 @@ BACKEND = os.environ.get("LLM_BACKEND", "groq").strip().lower()
 DEFAULT_MODEL = os.environ.get("LLM_MODEL") or {"ollama": "llama3.2:3b"}.get(BACKEND, "openai/gpt-oss-120b")
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 OLLAMA_URL = "http://localhost:11434/api/chat"
+# Latest Groq rate-limit headers. Module state is shared by every session of one app process,
+# which matches Groq: the quota belongs to the API key, not to each visitor.
+RATE_LIMITS = {}
 
 
 class AnswerValidationError(RuntimeError):
@@ -80,10 +84,12 @@ def generate_answer(question, passages, model=DEFAULT_MODEL):
 
 # Models write [S1], [ S1 ], 【S1】, [S1, S2], 【S1†L1-L2】 or hide zero-width spaces inside.
 CITATION = re.compile(r"[\[【]\s*(S\d+(?:[†\s,;]*(?:L\d+(?:-L\d+)?|S\d+))*)\s*[\]】]")
+# Adjacent citations such as [S1][S2][S3] are merged into one label.
+CITATION_RUN = re.compile(rf"{CITATION.pattern}(?:\s*{CITATION.pattern})*")
 
 
 def add_page_citations(answer, passages):
-    """Validate citation IDs, then rewrite each as [S1, p. 3] from the passage metadata."""
+    """Validate citation IDs, then rewrite each run as [S1, S2 · p. 3] from the passage metadata."""
     answer = re.sub("[​‌‍⁠﻿]", "", answer)
     pages = {p["source_id"]: p.get("page") for p in passages}
     cited = {sid for group in CITATION.findall(answer) for sid in re.findall(r"S\d+", group)}
@@ -93,9 +99,15 @@ def add_page_citations(answer, passages):
             "Review the retrieved passages and try rephrasing the question.",
             answer,
         )
-    return CITATION.sub(lambda m: "[" + "; ".join(
-        f"{sid}, p. {pages[sid]}" if pages[sid] else sid for sid in re.findall(r"S\d+", m[1])
-    ) + "]", answer)
+
+    def label(match):
+        by_page = {}
+        for sid in dict.fromkeys(re.findall(r"S\d+", match[0])):
+            by_page.setdefault(pages[sid], []).append(sid)
+        return "[" + "; ".join(", ".join(ids) + (f" · p. {page}" if page else "")
+                               for page, ids in by_page.items()) + "]"
+
+    return CITATION_RUN.sub(label, answer)
 
 
 def call_llm(messages, model, backend=None):
@@ -118,6 +130,15 @@ def call_llm(messages, model, backend=None):
         raise RuntimeError(f"Unknown LLM_BACKEND '{backend}'. Use 'groq' or 'ollama'.")
     try:
         response = requests.post(url, headers=headers, json=payload, timeout=(10, 180))
+        if backend == "groq":
+            RATE_LIMITS.update({k.lower(): v for k, v in response.headers.items()
+                                if k.lower().startswith("x-ratelimit-")})
+            if response.status_code == 429:
+                wait = int(float(response.headers.get("retry-after", 60)))
+                RATE_LIMITS["limited_until"] = time.time() + wait
+                raise RuntimeError(f"The free LLM usage limit is reached (status 429). "
+                                   f"Try again in about {max(1, round(wait / 60))} minute(s).")
+            RATE_LIMITS.pop("limited_until", None)
         response.raise_for_status()
         data = response.json()
         message = data["choices"][0]["message"] if backend == "groq" else data["message"]
@@ -129,3 +150,37 @@ def call_llm(messages, model, backend=None):
                            f"{hint} Details: {exc}") from exc
     except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
         raise RuntimeError(f"{backend} returned an unexpected response.") from exc
+
+
+def check_llm(model=None, backend=None):
+    """Check the backend is reachable and has the model, without spending chat quota.
+
+    Returns (available, message).
+    """
+    backend, model = backend or BACKEND, model or DEFAULT_MODEL
+    try:
+        if backend == "groq":
+            api_key = os.environ.get("GROQ_API_KEY", "").strip()
+            if not api_key:
+                return False, "GROQ_API_KEY is not set."
+            response = requests.get("https://api.groq.com/openai/v1/models",
+                                    headers={"Authorization": f"Bearer {api_key}"}, timeout=10)
+            response.raise_for_status()
+            names = {m["id"] for m in response.json()["data"]}
+        elif backend == "ollama":
+            response = requests.get("http://localhost:11434/api/tags", timeout=5)
+            response.raise_for_status()
+            names = {m["name"] for m in response.json()["models"]}
+        else:
+            return False, f"Unknown LLM_BACKEND '{backend}'."
+    except requests.RequestException as exc:
+        status = getattr(exc.response, "status_code", None)
+        return False, "The API key was rejected." if status == 401 else f"{backend} is unreachable."
+    except (ValueError, KeyError, TypeError):
+        return False, f"{backend} returned an unexpected response."
+    if model not in names:
+        return False, f"Model '{model}' is not available on {backend}."
+    wait = RATE_LIMITS.get("limited_until", 0) - time.time()
+    if wait > 0:
+        return False, f"Usage limit reached. Try again in about {max(1, round(wait / 60))} minute(s)."
+    return True, "Available"

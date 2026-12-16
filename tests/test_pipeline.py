@@ -54,10 +54,10 @@ class PipelineTests(unittest.TestCase):
             return {"choices": [{"message": {"content": text}}]}
 
         passages = [{"source_id": "S1", "chunk": "Brush twice daily. [3]", "filename": "guide.pdf", "page": 2}]
-        response = Mock()
+        response = Mock(status_code=200, headers={"x-ratelimit-remaining-requests": "99"})
         post.return_value = response
         response.json.return_value = reply("Brush twice daily. [S1]")
-        self.assertEqual(generate_answer("How often?", passages), "Brush twice daily. [S1, p. 2]")
+        self.assertEqual(generate_answer("How often?", passages), "Brush twice daily. [S1 · p. 2]")
         self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer test-key")
         payload = post.call_args.kwargs["json"]
         self.assertIn("Brush twice daily.", payload["messages"][1]["content"])
@@ -70,6 +70,12 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(caught.exception.raw_answer, answer)
         response.json.return_value = reply(NO_EVIDENCE)
         self.assertEqual(generate_answer("Price?", passages), NO_EVIDENCE)
+        from src.answer_generator import RATE_LIMITS
+        self.assertEqual(RATE_LIMITS["x-ratelimit-remaining-requests"], "99")
+        response.status_code, response.headers = 429, {"retry-after": "120"}
+        with self.assertRaisesRegex(RuntimeError, "usage limit.*2 minute"):
+            generate_answer("Question", passages)
+        self.assertGreater(RATE_LIMITS.pop("limited_until"), 0)
         post.side_effect = requests.ConnectionError("offline")
         with self.assertRaises(RuntimeError):
             generate_answer("Question", passages)
@@ -86,8 +92,10 @@ class PipelineTests(unittest.TestCase):
         from src.answer_generator import add_page_citations
         passages = [{"source_id": "S1", "page": 3}, {"source_id": "S2", "page": 5}]
         for raw in ["A. [S1] B. [S2]", "A. 【S1】 B. 【S2】", "A. [ S1 ] B. [​S2]", "A. 【S1†L1-L2】 B. 【S2†L3】"]:
-            self.assertEqual(add_page_citations(raw, passages), "A. [S1, p. 3] B. [S2, p. 5]")
-        self.assertEqual(add_page_citations("A. [S1, S2]", passages), "A. [S1, p. 3; S2, p. 5]")
+            self.assertEqual(add_page_citations(raw, passages), "A. [S1 · p. 3] B. [S2 · p. 5]")
+        self.assertEqual(add_page_citations("A. [S1, S2]", passages), "A. [S1 · p. 3; S2 · p. 5]")
+        same_page = passages + [{"source_id": "S3", "page": 3}]
+        self.assertEqual(add_page_citations("A. [S1][S3] [S1]", same_page), "A. [S1, S3 · p. 3]")
         with self.assertRaises(AnswerValidationError):
             add_page_citations("A. [S1, S9]", passages)
 

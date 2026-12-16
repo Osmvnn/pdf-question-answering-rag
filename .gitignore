@@ -4,3 +4,4 @@ __pycache__/
 *.jsonl
 # Local documents may be copyrighted or contain personal data.
 data/*.pdf
+.streamlit/secrets.toml
