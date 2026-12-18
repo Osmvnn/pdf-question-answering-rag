@@ -9,12 +9,17 @@ import streamlit as st
 st.set_page_config(page_title="Ask your PDF", page_icon="📄", layout="wide")
 
 # Streamlit Community Cloud provides settings as secrets; locally they come from .env.
+SECRETS_PROBLEM = ""
 try:
     for key in ("GROQ_API_KEY", "LLM_BACKEND", "LLM_MODEL"):
         if key in st.secrets:
             os.environ.setdefault(key, str(st.secrets[key]))
-except Exception:  # No secrets file when running locally.
-    pass
+    if "GROQ_API_KEY" not in os.environ and st.secrets:
+        SECRETS_PROBLEM = (f"Secrets were found ({', '.join(st.secrets)}) but no top-level "
+                           "GROQ_API_KEY. Put it on its own line, not under a [section].")
+except Exception as exc:  # Raised both for no secrets file (normal locally) and for invalid TOML.
+    SECRETS_PROBLEM = ("The app's secrets could not be read. Use the format "
+                       'GROQ_API_KEY = "your-key", with the quotes.') if "parsing" in str(exc) else ""
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 
@@ -39,8 +44,8 @@ def prepare_document(pdf_bytes, filename):
 
 
 @st.cache_data(ttl=120, show_spinner=False)
-def llm_status():
-    """Re-checked at most every 2 minutes; the check itself spends no chat quota."""
+def llm_status(key_present):
+    """Re-checked at most every 2 minutes, or at once when the key appears; spends no chat quota."""
     return check_llm()
 
 
@@ -71,6 +76,8 @@ def show_llm_status(available, message):
         st.success("Available")
     else:
         st.error(f"Unavailable: {message}")
+        if SECRETS_PROBLEM:
+            st.caption(SECRETS_PROBLEM)
     remaining = RATE_LIMITS.get("x-ratelimit-remaining-requests")
     limit = RATE_LIMITS.get("x-ratelimit-limit-requests")
     if remaining and limit:
@@ -82,7 +89,7 @@ def show_llm_status(available, message):
 
 
 def main():
-    available, message = llm_status()
+    available, message = llm_status(bool(os.environ.get("GROQ_API_KEY")))
     with st.sidebar:
         st.header("📄 Document")
         uploaded_file = st.file_uploader("Upload a PDF", type=["pdf"])
