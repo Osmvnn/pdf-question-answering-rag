@@ -27,44 +27,56 @@ STOPWORDS = {"a", "an", "and", "are", "can", "do", "does", "for", "how", "i", "i
              "my", "of", "on", "or", "the", "to", "what", "when", "where", "which", "who", "with"}
 
 
-def keyword_boost(question, retrieved_chunks):
-    question_words = set(re.findall(r"\w+", question.lower())) - STOPWORDS
-    for item in retrieved_chunks:
-        matches = len(question_words & set(re.findall(r"\w+", item["chunk"].lower())))
-        item["score"] = item["score"] + (matches * 0.03)
-    return sorted(retrieved_chunks, key=lambda x: x["score"], reverse=True)
+def tokenize(text):
+    return [w for w in re.findall(r"\w+", text.lower()) if w not in STOPWORDS]
 
 
-def retrieve_chunks(question, chunks, index, embedding_model, top_k=5):
+def bm25_scores(question, texts, k1=1.5, b=0.75):
+    """Okapi BM25 keyword score of every text; finds exact terms (names, codes) embeddings miss."""
+    docs = [tokenize(t) for t in texts]
+    avg_len = sum(map(len, docs)) / max(1, len(docs)) or 1
+    scores = np.zeros(len(docs))
+    words = tokenize(question)
+    # Also try joined pairs: the question's "Master Code" is "MasterCode" in the manual.
+    for term in set(words + [a + b for a, b in zip(words, words[1:])]):
+        df = sum(term in d for d in docs)
+        if not df:
+            continue
+        idf = np.log(1 + (len(docs) - df + 0.5) / (df + 0.5))
+        for i, d in enumerate(docs):
+            tf = d.count(term)
+            scores[i] += idf * tf * (k1 + 1) / (tf + k1 * (1 - b + b * len(d) / avg_len))
+    return scores
+
+
+def retrieve_chunks(question, chunks, index, embedding_model, top_k=5, context=""):
+    """Hybrid search: fuse the meaning (FAISS) and keyword (BM25) rankings by reciprocal rank.
+
+    context, e.g. the previous question, adds rankings for a follow-up like "and how do I reset it?".
+    """
     if not question.strip() or not chunks or top_k <= 0 or index.ntotal == 0:
         return []
     if index.ntotal != len(chunks):
         raise ValueError("The index and chunk list must describe the same document.")
-    question_embedding = embedding_model.encode(
-        [question],
-        normalize_embeddings=True
-    )
+    texts = [chunk["text"] if isinstance(chunk, dict) else chunk for chunk in chunks]
+    queries = [question] + ([f"{context} {question}"] if context.strip() else [])
+    embeddings = np.array(embedding_model.encode(queries, normalize_embeddings=True)).astype("float32")
+    _, dense = index.search(embeddings, k=len(chunks))
+    rankings = [list(row) for row in dense]
+    for query in queries:
+        keyword = bm25_scores(query, texts)
+        rankings.append([i for i in np.argsort(-keyword, kind="stable") if keyword[i] > 0])
 
-    question_embedding_np = np.array(question_embedding).astype("float32")
-
-    scores, indices = index.search(question_embedding_np, k=min(top_k, len(chunks)))
-
-    retrieved = []
-
-    for i, idx in enumerate(indices[0]):
-        if idx < 0:
-            continue
-        chunk = chunks[idx]
-        retrieved.append({
-            "chunk": chunk["text"] if isinstance(chunk, dict) else chunk,
-            "filename": chunk.get("filename") if isinstance(chunk, dict) else None,
-            "page": chunk.get("page") if isinstance(chunk, dict) else None,
-            "similarity": float(scores[0][i]),
-            "score": float(scores[0][i])
-        })
-
-    retrieved = keyword_boost(question, retrieved)
-    for number, item in enumerate(retrieved, start=1):
-        item["source_id"] = f"S{number}"
-
-    return retrieved
+    fused = {}
+    for ranking in rankings:
+        for rank, idx in enumerate(ranking):
+            if idx >= 0:
+                fused[int(idx)] = fused.get(int(idx), 0) + 1 / (60 + rank)  # 60: the usual RRF constant
+    best = sorted(fused, key=fused.get, reverse=True)[:top_k]
+    return [{
+        "chunk": texts[idx],
+        "filename": chunks[idx].get("filename") if isinstance(chunks[idx], dict) else None,
+        "page": chunks[idx].get("page") if isinstance(chunks[idx], dict) else None,
+        "score": fused[idx],
+        "source_id": f"S{number}",
+    } for number, idx in enumerate(best, start=1)]

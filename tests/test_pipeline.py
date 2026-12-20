@@ -80,13 +80,59 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             generate_answer("Question", passages)
 
-    def test_keyword_boost_whole_words(self):
-        from src.vector_store import keyword_boost
-        items = [{"chunk": "the theory of the code", "score": 0.5},
-                 {"chunk": "battery type CR123A", "score": 0.5}]
-        ranked = keyword_boost("What is the battery?", items)
-        self.assertEqual(ranked[0]["chunk"], "battery type CR123A")
-        self.assertEqual(ranked[1]["score"], 0.5)  # "the" and "theory" earn nothing
+    def test_hybrid_search_finds_exact_terms(self):
+        from src.vector_store import bm25_scores
+        texts = ["the theory of the code", "battery type CR123A", "MasterCode: 4-10 digits"]
+        scores = bm25_scores("What is the battery?", texts)
+        self.assertGreater(scores[1], 0)
+        self.assertEqual(scores[0], 0)  # "the" and "theory" earn nothing
+        self.assertGreater(bm25_scores("How long is the Master Code?", texts)[2], 0)
+        # The fake embeddings rank all chunks equally, so the keyword match must win.
+        chunks = [{"text": t, "filename": "g.pdf", "page": n} for n, t in enumerate(texts, 1)]
+        index = build_faiss_index(chunks, FakeEmbeddings())
+        top = retrieve_chunks("battery type?", chunks, index, FakeEmbeddings(), top_k=1)
+        self.assertEqual(top[0]["page"], 2)
+        followup = retrieve_chunks("how many digits?", chunks, index, FakeEmbeddings(), top_k=1,
+                                   context="battery type")
+        self.assertEqual(len(followup), 1)
+
+    def test_page_limit(self):
+        writer = PdfWriter()
+        for _ in range(3):
+            writer.add_blank_page(width=100, height=100)
+        data = BytesIO()
+        writer.write(data)
+        with self.assertRaisesRegex(ValueError, "3 pages; the limit is 2"):
+            extract_pages_from_pdf(BytesIO(data.getvalue()), "big.pdf", max_pages=2)
+
+    @patch("src.pdf_loader.ocr_page", return_value="scanned text")
+    def test_ocr_for_pages_without_text(self, ocr):
+        writer = PdfWriter()
+        writer.add_blank_page(width=100, height=100)
+        data = BytesIO()
+        writer.write(data)
+        pages = extract_pages_from_pdf(BytesIO(data.getvalue()), "scan.pdf")
+        self.assertEqual(pages, [{"text": "scanned text", "filename": "scan.pdf", "page": 1}])
+
+    @patch.dict("os.environ", {"GROQ_API_KEY": "test-key"})
+    @patch("src.answer_generator.requests.post")
+    def test_streaming_and_follow_up(self, post):
+        lines = ['data: {"choices":[{"delta":{"role":"assistant"}}]}', "",
+                 'data: {"choices":[{"delta":{"content":"Brush "}}]}',
+                 'data: {"choices":[{"delta":{"content":"daily – [​S1]"}}]}', "data: [DONE]"]
+        post.return_value = Mock(status_code=200, headers={},
+                                 iter_lines=Mock(return_value=iter(l.encode() for l in lines)))
+        seen = []
+        passages = [{"source_id": "S1", "chunk": "Brush daily.", "filename": "g.pdf", "page": 2}]
+        answer = generate_answer("And how often?", passages, on_token=seen.append,
+                                 previous=("How do I brush?", "Gently. [S3 · p. 9]"))
+        self.assertEqual(answer, "Brush daily – [S1 · p. 2]")  # UTF-8, hidden space removed
+        self.assertEqual(seen, ["Brush ", "Brush daily – [​S1]"])
+        sent = post.call_args.kwargs
+        self.assertTrue(sent["json"]["stream"] and sent["stream"])
+        prompt = sent["json"]["messages"][1]["content"]
+        self.assertIn("EARLIER QUESTION (context only, not evidence): How do I brush?", prompt)
+        self.assertNotIn("S3", prompt)  # old citations would point at the wrong passages
 
     def test_citation_formats(self):
         from src.answer_generator import add_page_citations

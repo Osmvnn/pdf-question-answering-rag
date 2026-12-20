@@ -1,0 +1,3 @@
+[server]
+# MB. Larger PDFs make indexing slow on the free Streamlit Cloud machine.
+maxUploadSize = 20

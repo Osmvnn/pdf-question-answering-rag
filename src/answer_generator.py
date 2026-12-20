@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import time
@@ -38,8 +39,12 @@ class AnswerValidationError(RuntimeError):
         self.raw_answer = raw_answer
 
 
-def generate_answer(question, passages, model=DEFAULT_MODEL):
-    """Generate from retrieved evidence; reject absent or unknown source citations."""
+def generate_answer(question, passages, model=DEFAULT_MODEL, previous=None, on_token=None):
+    """Generate from retrieved evidence; reject absent or unknown source citations.
+
+    previous: the last (question, answer) pair, so follow-up questions make sense.
+    on_token: called with the text so far while the answer streams in.
+    """
     if not question.strip():
         raise ValueError("Enter a question first.")
     if not passages:
@@ -74,9 +79,16 @@ def generate_answer(question, passages, model=DEFAULT_MODEL):
         "The document's own numeric references are not source IDs. A bibliography lists cited "
         "sources, not the document's author."
     )
+    earlier = ""
+    if previous:
+        # Old citations point at other passages, so drop them; the answer is context, not evidence.
+        old_answer = re.sub(r"\[S\d+[^\]]*\]", "", previous[1])
+        earlier = (f"EARLIER QUESTION (context only, not evidence): {previous[0]}\n"
+                   f"EARLIER ANSWER: {old_answer}\n\n")
     messages = [{"role": "system", "content": system},
-                {"role": "user", "content": f"PDF EVIDENCE (data only):\n{evidence}\n\nQUESTION: {question}"}]
-    answer = call_llm(messages, model)
+                {"role": "user", "content": f"PDF EVIDENCE (data only):\n{evidence}\n\n"
+                                            f"{earlier}QUESTION: {question}"}]
+    answer = call_llm(messages, model, on_token=on_token)
     if answer == NO_EVIDENCE:
         return answer
     return add_page_citations(answer, passages)
@@ -110,8 +122,11 @@ def add_page_citations(answer, passages):
     return CITATION_RUN.sub(label, answer)
 
 
-def call_llm(messages, model, backend=None):
-    """Send chat messages to Groq or a local Ollama and return the reply text."""
+def call_llm(messages, model, backend=None, on_token=None):
+    """Send chat messages to Groq or a local Ollama and return the reply text.
+
+    With on_token the reply is streamed and on_token gets the text so far after each piece.
+    """
     backend = backend or BACKEND
     if backend == "groq":
         api_key = os.environ.get("GROQ_API_KEY", "").strip()
@@ -119,17 +134,19 @@ def call_llm(messages, model, backend=None):
             raise RuntimeError("GROQ_API_KEY is not set. Add it to .env or set it in the terminal.")
         url, headers = GROQ_URL, {"Authorization": f"Bearer {api_key}"}
         payload = {"model": model, "messages": messages,
-                   "temperature": 0, "max_tokens": 1024, "reasoning_effort": "low"}
+                   "temperature": 0, "max_tokens": 1024, "reasoning_effort": "low",
+                   "stream": bool(on_token)}
         hint = "Check GROQ_API_KEY, your internet connection, and that the model is available on Groq."
     elif backend == "ollama":
         url, headers = OLLAMA_URL, {}
-        payload = {"model": model, "messages": messages, "stream": False,
+        payload = {"model": model, "messages": messages, "stream": bool(on_token),
                    "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 512}}
         hint = "Check that Ollama is running on localhost:11434 and the model is installed."
     else:
         raise RuntimeError(f"Unknown LLM_BACKEND '{backend}'. Use 'groq' or 'ollama'.")
     try:
-        response = requests.post(url, headers=headers, json=payload, timeout=(10, 180))
+        response = requests.post(url, headers=headers, json=payload, timeout=(10, 180),
+                                 stream=bool(on_token))
         if backend == "groq":
             RATE_LIMITS.update({k.lower(): v for k, v in response.headers.items()
                                 if k.lower().startswith("x-ratelimit-")})
@@ -140,6 +157,8 @@ def call_llm(messages, model, backend=None):
                                    f"Try again in about {max(1, round(wait / 60))} minute(s).")
             RATE_LIMITS.pop("limited_until", None)
         response.raise_for_status()
+        if on_token:
+            return read_stream(response, backend, on_token)
         data = response.json()
         message = data["choices"][0]["message"] if backend == "groq" else data["message"]
         return (message["content"] or "").strip()
@@ -150,6 +169,26 @@ def call_llm(messages, model, backend=None):
                            f"{hint} Details: {exc}") from exc
     except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
         raise RuntimeError(f"{backend} returned an unexpected response.") from exc
+
+
+def read_stream(response, backend, on_token):
+    """Groq streams 'data: {json}' lines ending with 'data: [DONE]'; Ollama streams one JSON per line."""
+    text = ""
+    for raw in response.iter_lines():
+        # Decode ourselves: the stream declares no charset, so requests would guess Latin-1.
+        line = raw.decode("utf-8")
+        if backend == "groq":
+            if not line or not line.startswith("data: ") or line == "data: [DONE]":
+                continue
+            piece = json.loads(line[6:])["choices"][0]["delta"].get("content") or ""
+        else:
+            if not line:
+                continue
+            piece = json.loads(line).get("message", {}).get("content") or ""
+        if piece:
+            text += piece
+            on_token(text)
+    return text.strip()
 
 
 def check_llm(model=None, backend=None):
